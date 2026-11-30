@@ -212,6 +212,8 @@ export interface MeetingSummary {
   // Заполнено только у встреч, импортированных синхронизацией Plaud
   // (владелец 08.09.2026) — null у вручную созданных.
   plaudRecordingId: string | null;
+  // Заполнено у встреч, импортированных из Zoom (владелец 30.11.2026).
+  zoomMeetingUuid?: string | null;
   // Неутверждённые поручения разбора «Найти поручения» (только в списке).
   pendingProposals?: number;
 }
@@ -371,6 +373,16 @@ export interface AddEventParticipantInput {
 // GoogleCalendarStatus, здесь нет configured/clientId — self-service
 // регистрации OAuth-приложения у Plaud для этого сценария нет (владелец
 // 09.09.2026), используется публичный клиент официальных @plaud-ai/cli/mcp.
+// Встречи из Zoom (владелец 30.11.2026): приложение Server-to-Server OAuth.
+export interface ZoomStatus {
+  connected: boolean;
+  connectedAt?: string;
+  lastSyncAt?: string | null;
+  lastError?: string | null;
+  lastItemError?: string | null;
+  accountId?: string;
+}
+
 export interface PlaudStatus {
   connected: boolean;
   connectedAt?: string;

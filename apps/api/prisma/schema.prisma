@@ -101,6 +101,7 @@ model Employee {
   agentRunsInitiated         AgentRun[]
   tripMaterialsAdded         TripMaterial[]
   plaudConnection            PlaudConnection?
+  zoomConnection             ZoomConnection?
   mailboxes                  Mailbox[]
   conversations              Conversation[]
   memoryItems                MemoryItem[]
@@ -411,6 +412,9 @@ model Meeting {
   // идемпотентность синхронизации: повторный прогон крона не создаёт
   // дубликат уже импортированной записи.
   plaudRecordingId String? @unique
+  // Встречи из Zoom (владелец 30.11.2026): UUID встречи Zoom, у которой
+  // взято саммари AI Companion. Null у остальных встреч.
+  zoomMeetingUuid  String? @unique
 
   // Исходная версия — неизменна (раздел 8.1 ТЗ), чтобы всегда можно было
   // сверить с обработанной.
@@ -439,6 +443,7 @@ model Meeting {
 
   tasks         Task[]
   plaudSyncItem PlaudSyncItem?
+  zoomSyncItem  ZoomSyncItem?
   segments      MeetingSegment[]
   analysisRuns  MeetingAnalysisRun[]
   proposals     MeetingProposal[]
@@ -3220,4 +3225,54 @@ model Recommendation {
 
   @@index([ownerId, status])
   @@index([ownerId, fingerprint])
+}
+
+// ---------------------------------------------------------------------------
+// Встречи из Zoom (владелец 30.11.2026). Подключение — приложение
+// Server-to-Server OAuth в аккаунте Zoom руководителя (Account ID, Client ID,
+// Client Secret). Client Secret хранится зашифрованным (SecretBoxService),
+// токен доступа живёт час и в БД не хранится.
+model ZoomConnection {
+  id         String   @id @default(cuid())
+  employeeId String   @unique
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+
+  accountId             String
+  clientId              String
+  clientSecretEncrypted String
+
+  connectedAt DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastSyncAt  DateTime?
+  lastError   String?
+}
+
+enum ZoomSyncStatus {
+  // Встреча есть в списке саммари, но текст саммари ещё пуст.
+  WAITING_FOR_CONTENT
+  SYNCED
+  FAILED
+}
+
+// Что из Zoom уже видели (как PlaudSyncItem): саммари пересинхронизируется,
+// когда меняется summary_last_modified_time; расшифровка облачной записи
+// подтягивается отдельно, пока transcriptSyncedAt пуст (до 3 дней).
+model ZoomSyncItem {
+  id                 String         @id @default(cuid())
+  employeeId         String
+  meetingUuid        String         @unique
+  meetingStartAt     DateTime
+  status             ZoomSyncStatus
+  summaryHash        String?
+  summaryModifiedAt  String?
+  transcriptSyncedAt DateTime?
+  transcriptHash     String?
+  errorMessage       String?
+  lastAttemptAt      DateTime?
+  meetingId          String?        @unique
+  meeting            Meeting?       @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  @@index([employeeId])
 }

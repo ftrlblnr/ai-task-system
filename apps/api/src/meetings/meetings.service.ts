@@ -17,6 +17,7 @@ const LIST_SELECT = {
   createdBy: { select: { id: true, fullName: true } },
   createdAt: true,
   plaudRecordingId: true,
+  zoomMeetingUuid: true,
 } as const;
 
 @Injectable()
