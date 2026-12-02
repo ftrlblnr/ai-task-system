@@ -16,6 +16,7 @@ import { TasksModule } from './tasks/tasks.module';
 import { TelegramModule } from './telegram/telegram.module';
 import { CalendarModule } from './calendar/calendar.module';
 import { PlaudModule } from './plaud/plaud.module';
+import { ZoomModule } from './zoom/zoom.module';
 import { VoiceModule } from './voice/voice.module';
 import { AssistantModule } from './assistant/assistant.module';
 import { LiveModule } from './live/live.module';
@@ -58,6 +59,7 @@ import { RealtimeModule } from './realtime/realtime.module';
     TelegramModule,
     CalendarModule,
     PlaudModule,
+    ZoomModule,
     VoiceModule,
     AssistantModule,
     LiveModule,
