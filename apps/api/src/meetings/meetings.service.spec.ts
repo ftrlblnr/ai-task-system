@@ -1,5 +1,7 @@
 import { MeetingAnalysisService } from './meeting-analysis.service';
 import { MeetingsService } from './meetings.service';
+import { employeeMeetingWhere } from './meeting-access';
+import { NotFoundException } from '@nestjs/common';
 
 // Находка №7 пятого внешнего аудита (Stage 2, Phase L) —
 // MeetingSegment.speakerEmployeeId существовал в схеме с Phase K, но ничем
@@ -166,5 +168,75 @@ describe('MeetingsService.findAll — фильтр по источнику (road
     await service.findAll('plaud');
 
     expect(prisma.meeting.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { plaudRecordingId: { not: null } } }));
+  });
+});
+
+// Доступ сотрудника к встречам (владелец 09.12.2026): только встречи, где он
+// исполнитель, автор или наблюдатель хотя бы одной задачи, и только саммари.
+describe('MeetingsService — доступ сотрудника к встречам по его задачам', () => {
+  const employee = { id: 'e1', email: 'e1', role: 'EMPLOYEE' } as any;
+  const owner = { id: 'o1', email: 'o1', role: 'OWNER' } as any;
+  const admin = { id: 'a1', email: 'a1', role: 'ADMIN' } as any;
+
+  function makeAccessDeps(meeting: unknown = { id: 'm1', title: 'Планёрка', rawSummary: 'Саммари', speakerNames: { 'Speaker 1': 'Иван' }, audioUrl: 'rec.mp3', tasks: [] }) {
+    const prisma = {
+      meeting: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'm1', title: 'Планёрка', _count: { proposals: 3 } }]),
+        findFirst: jest.fn().mockResolvedValue(meeting),
+      },
+    };
+    const audit = { log: jest.fn().mockResolvedValue(undefined) };
+    const service = new MeetingsService(prisma as any, audit as any, {} as any, {} as any, {} as any, {} as any);
+    return { service, prisma, audit };
+  }
+
+  it('условие доступа: исполнитель, автор или наблюдатель задачи из встречи или её подзадачи', () => {
+    const involved = { OR: [{ assigneeId: 'e1' }, { creatorId: 'e1' }, { watchers: { some: { employeeId: 'e1' } } }] };
+    expect(employeeMeetingWhere('e1')).toEqual({ tasks: { some: { OR: [involved, { subtasks: { some: involved } }] } } });
+  });
+
+  it('список для сотрудника — только встречи с его задачами, без счётчика поручений', async () => {
+    const { service, prisma } = makeAccessDeps();
+    const list = await service.findAll('all', employee);
+    expect(prisma.meeting.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: employeeMeetingWhere('e1') }));
+    expect(list[0].pendingProposals).toBe(0);
+  });
+
+  it('список для руководителя и администратора — все встречи, как раньше', async () => {
+    for (const user of [owner, admin]) {
+      const { service, prisma } = makeAccessDeps();
+      const list = await service.findAll('all', user);
+      expect(prisma.meeting.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: undefined }));
+      expect(list[0].pendingProposals).toBe(3);
+    }
+  });
+
+  it('фильтр по источнику сохраняется и для сотрудника', async () => {
+    const { service, prisma } = makeAccessDeps();
+    await service.findAll('plaud', employee);
+    expect(prisma.meeting.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { plaudRecordingId: { not: null }, ...employeeMeetingWhere('e1') } }),
+    );
+  });
+
+  it('встреча для сотрудника — с условием доступа и только саммари', async () => {
+    const { service, prisma, audit } = makeAccessDeps();
+    const meeting = await service.findOne('m1', employee);
+    expect(prisma.meeting.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'm1', ...employeeMeetingWhere('e1') } }));
+    expect(meeting).toEqual(expect.objectContaining({ rawSummary: 'Саммари', speakerNames: null, audioUrl: null }));
+    expect(audit.log).toHaveBeenCalledWith('e1', 'READ', 'Meeting', 'm1');
+  });
+
+  it('встреча без задач сотрудника — 404, обращение не журналируется', async () => {
+    const { service, audit } = makeAccessDeps(null);
+    await expect(service.findOne('m1', employee)).rejects.toBeInstanceOf(NotFoundException);
+    expect(audit.log).not.toHaveBeenCalled();
+  });
+
+  it('встреча для руководителя — без условия и целиком', async () => {
+    const { service, prisma } = makeAccessDeps();
+    const meeting = await service.findOne('m1', owner);
+    expect(prisma.meeting.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'm1' } }));
+    expect(meeting).toEqual(expect.objectContaining({ speakerNames: { 'Speaker 1': 'Иван' }, audioUrl: 'rec.mp3' }));
   });
 });

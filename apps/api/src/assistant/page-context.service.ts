@@ -198,7 +198,7 @@ export class PageContextService {
     user: AuthenticatedUser,
     id: string,
   ): Promise<(string | null)[]> {
-    const m = await this.meetings.findOne(id, user.id);
+    const m = await this.meetings.findOne(id, user);
     return [
       'Пользователь смотрит встречу (протокол).',
       line('meetingId', m.id),

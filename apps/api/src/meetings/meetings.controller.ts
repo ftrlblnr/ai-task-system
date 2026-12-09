@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
 import { MANAGER_ROLES } from '../auth/roles';
+import { Role } from '@prisma/client';
 import { CurrentUser } from '../auth/current-user.decorator';
 import type { AuthenticatedUser } from '../auth/jwt.strategy';
 import { IdempotencyService } from '../common/idempotency.service';
@@ -14,11 +15,14 @@ import { CreateMeetingDto } from './dto/create-meeting.dto';
 import { UpdateMeetingSpeakersDto } from './dto/update-meeting-speakers.dto';
 import { CreateTasksFromMeetingDto } from './dto/create-tasks-from-meeting.dto';
 
-// Встречи целиком видит только руководитель (раздел 5 ТЗ) — протокол
+// Встречи целиком видит только руководство (раздел 5 ТЗ) — протокол
 // может содержать переговоры, кадровые и финансовые темы, не только
-// содержимое задач, которые из него извлечены. Подчинённый получает
-// только краткий sourceContext на самой задаче (см. TasksService),
-// не доступ к этому контроллеру.
+// содержимое задач, которые из него извлечены. Сотрудник (владелец
+// 09.12.2026) видит список и саммари только тех встреч, по которым у него
+// есть задача (meeting-access.ts) — открыты лишь GET / и GET :id, всё
+// остальное по-прежнему только руководству.
+const ALL_ROLES = Object.values(Role);
+
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('meetings')
 @Roles(...MANAGER_ROLES)
@@ -36,13 +40,15 @@ export class MeetingsController {
   }
 
   @Get()
-  findAll() {
-    return this.meetingsService.findAll();
+  @Roles(...ALL_ROLES)
+  findAll(@CurrentUser() user: AuthenticatedUser) {
+    return this.meetingsService.findAll('all', user);
   }
 
   @Get(':id')
+  @Roles(...ALL_ROLES)
   findOne(@Param('id') id: string, @CurrentUser() user: AuthenticatedUser) {
-    return this.meetingsService.findOne(id, user.id);
+    return this.meetingsService.findOne(id, user);
   }
 
   @Post()

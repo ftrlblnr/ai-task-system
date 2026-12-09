@@ -267,6 +267,8 @@ export function toEventCardData(e: {
   };
 }
 
+const MEETING_READ_TOOLS = new Set<string>(['get_recent_meetings', 'search_meetings', 'get_meeting', 'search_meeting_transcript']);
+
 type KnownToolName =
   | 'get_tasks'
   | 'find_tasks'
@@ -1405,6 +1407,13 @@ export class AssistantToolsService {
           user,
           filter === 'overdue' ? 'overdue' : 'all',
         );
+      }
+      // Встречи через помощника — только руководству (владелец 09.12.2026).
+      // Эти инструменты и так выдаются только руководству, но execute
+      // выполняет любое имя, которое вернула модель, поэтому роль
+      // проверяется и здесь.
+      if (MEETING_READ_TOOLS.has(name) && !isManager(user.role)) {
+        return { tool: name as KnownToolName, error: true, message: 'FORBIDDEN: встречи через помощника доступны только руководству' };
       }
       if (name === 'get_recent_meetings') {
         const typedInput = input as {
@@ -3320,7 +3329,7 @@ export class AssistantToolsService {
     meetingId: string,
     user: AuthenticatedUser,
   ): Promise<ToolExecutionResult> {
-    const meeting = await this.meetings.findOne(meetingId, user.id);
+    const meeting = await this.meetings.findOne(meetingId, user);
     return {
       tool: 'get_meeting',
       meeting: {
@@ -3443,7 +3452,7 @@ export class AssistantToolsService {
     // же метод, что get_meeting уже переиспользует.
     let meeting: Awaited<ReturnType<MeetingsService['findOne']>>;
     try {
-      meeting = await this.meetings.findOne(meetingId, user.id);
+      meeting = await this.meetings.findOne(meetingId, user);
     } catch {
       return {
         tool: 'create_task_from_meeting',
