@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Link2, Link2Off, Plus, RefreshCw } from 'lucide-react';
 import type { MeetingSummary, PlaudStatus, ZoomStatus } from '@ai-task-system/shared-types';
-import { MANAGER_ROLES } from '@ai-task-system/shared-types';
+import { isManagerRole } from '@ai-task-system/shared-types';
+import { useAuth } from '@/lib/auth-context';
 import { api, ApiError } from '@/lib/api';
 import { Protected } from '@/components/protected';
 import { PageHeader } from '@/components/ui/card';
@@ -310,7 +311,7 @@ function ZoomConnectionCard() {
   );
 }
 
-function MeetingsList() {
+function MeetingsList({ manager }: { manager: boolean }) {
   const [meetings, setMeetings] = useState<MeetingSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -325,7 +326,14 @@ function MeetingsList() {
   if (!meetings) return <p className="ds-field-hint">Загрузка…</p>;
   if (meetings.length === 0) {
     return (
-      <EmptyState title="Встреч пока нет" description="Записи Plaud и саммари Zoom появятся здесь автоматически; саммари можно загрузить и вручную." />
+      <EmptyState
+        title="Встреч пока нет"
+        description={
+          manager
+            ? 'Записи Plaud и саммари Zoom появятся здесь автоматически; саммари можно загрузить и вручную.'
+            : 'Здесь появятся встречи, по которым у вас есть задачи.'
+        }
+      />
     );
   }
 
@@ -362,22 +370,41 @@ function MeetingsList() {
   );
 }
 
-export default function MeetingsPage() {
+// Сотрудник видит только встречи со своими задачами и только саммари
+// (владелец 09.12.2026); граница — на сервере, здесь лишь скрыты
+// подключения и загрузка.
+function MeetingsPageBody() {
+  const { user } = useAuth();
+  const manager = isManagerRole(user?.role);
   return (
-    <Protected requireRole={MANAGER_ROLES}>
+    <>
       <PageHeader
         title="Встречи"
-        description="Саммари встреч из Plaud и Zoom — источник задач. Видит только руководство."
+        description={
+          manager
+            ? 'Саммари встреч из Plaud и Zoom — источник задач. Сотрудники видят только встречи со своими задачами.'
+            : 'Встречи, по которым у вас есть задачи.'
+        }
         actions={
-          <Link href="/meetings/new" className="ds-btn ds-btn-primary">
-            <Plus size={18} strokeWidth={1.75} />
-            Загрузить встречу
-          </Link>
+          manager && (
+            <Link href="/meetings/new" className="ds-btn ds-btn-primary">
+              <Plus size={18} strokeWidth={1.75} />
+              Загрузить встречу
+            </Link>
+          )
         }
       />
-      <PlaudConnectionCard />
-      <ZoomConnectionCard />
-      <MeetingsList />
+      {manager && <PlaudConnectionCard />}
+      {manager && <ZoomConnectionCard />}
+      <MeetingsList manager={manager} />
+    </>
+  );
+}
+
+export default function MeetingsPage() {
+  return (
+    <Protected>
+      <MeetingsPageBody />
     </Protected>
   );
 }

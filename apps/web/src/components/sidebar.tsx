@@ -71,7 +71,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     title: 'Информация',
     items: [
       { href: '/calendar', label: 'Календарь', icon: CalendarDays, access: 'manager' },
-      { href: '/meetings', label: 'Встречи', icon: Mic, access: 'manager' },
+      { href: '/meetings', label: 'Встречи', icon: Mic, access: 'all' },
       { href: '/mail', label: 'Почта', icon: Mail, access: 'manager', badge: 'mailNeedsReply' },
     ],
   },

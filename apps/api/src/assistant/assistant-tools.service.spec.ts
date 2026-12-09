@@ -724,12 +724,28 @@ describe('AssistantToolsService.execute — инструменты встреч 
       user({ role: Role.OWNER, id: 'owner1' }),
     );
 
-    expect(meetingsStub.findOne).toHaveBeenCalledWith('m1', 'owner1');
+    expect(meetingsStub.findOne).toHaveBeenCalledWith('m1', expect.objectContaining({ id: 'owner1', role: Role.OWNER }));
     expect(result).toMatchObject({
       tool: 'get_meeting',
       meeting: { meetingId: 'm1', summary: 'обработанное' },
     });
   });
+
+  // Владелец 09.12.2026: execute выполняет любое имя от модели, поэтому
+  // роль проверяется и в нём — сотруднику встречи через помощника закрыты.
+  it.each(['get_recent_meetings', 'search_meetings', 'get_meeting', 'search_meeting_transcript'])(
+    '%s — сотруднику FORBIDDEN, MeetingsService не вызывается',
+    async (tool) => {
+      const meetingsStub = { findOne: jest.fn(), findAll: jest.fn() };
+      const service = new AssistantToolsService({} as any, {} as any, {} as any, meetingsStub as any, {} as any);
+
+      const result = await service.execute(tool, { meetingId: 'm1', query: 'бюджет' }, user({ id: 'e2', role: Role.EMPLOYEE }));
+
+      expect(result).toMatchObject({ tool, error: true, message: expect.stringContaining('FORBIDDEN') });
+      expect(meetingsStub.findOne).not.toHaveBeenCalled();
+      expect(meetingsStub.findAll).not.toHaveBeenCalled();
+    },
+  );
 
   it('get_meeting — без enhancedSummary отдаёт rawSummary', async () => {
     const meeting = {

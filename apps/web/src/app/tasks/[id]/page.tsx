@@ -96,7 +96,7 @@ function TaskDetailView({ id }: { id: string }) {
 
       {task.description && <p className="task-description">{task.description}</p>}
 
-      <TaskSource task={task} isManager={can.isManager} />
+      <TaskSource task={task} canOpenMeeting={can.canOpenSourceMeeting} />
       <TaskStatusCard task={task} canChange={can.canChangeStatus} statuses={can.availableStatuses} busy={t.busy} onChange={(s) => void t.changeStatus(s)} />
       <TaskComments task={task} busy={t.busy} onSubmit={t.addComment} />
       {!task.parentTask && <TaskSubtasks task={task} employees={t.employees} busy={t.busy} onAdd={t.addSubtask} />}

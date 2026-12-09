@@ -137,6 +137,10 @@ export function taskPermissions(task: TaskDetail, user: { id: string; role: Role
     // Удалить может тот же круг, что и редактировать (см. TasksService.remove
     // на бэкенде — это реальная граница, кнопка здесь просто её отражает).
     canDelete: isManager || task.creator.id === user?.id,
+    // Встреча-источник открывается тем же кругом, что пускает сервер
+    // (владелец 09.12.2026): руководство или участник этой задачи.
+    canOpenSourceMeeting:
+      isManager || task.creator.id === user?.id || task.assignee?.id === user?.id || task.watchers.some((w) => w.id === user?.id),
     isWatching: task.watchers.some((w) => w.id === user?.id),
   };
 }

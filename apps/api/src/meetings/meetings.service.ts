@@ -9,6 +9,8 @@ import { CreateMeetingDto } from './dto/create-meeting.dto';
 import { MeetingTaskExtractionService } from './meeting-task-extraction.service';
 import { MeetingAnalysisService, transcriptLines } from './meeting-analysis.service';
 import { SpeakerSubstitutionService } from './speaker-substitution.service';
+import { employeeMeetingWhere } from './meeting-access';
+import { isManager } from '../auth/roles';
 
 const LIST_SELECT = {
   id: true,
@@ -42,18 +44,27 @@ export class MeetingsService {
   //
   // pendingProposals — неутверждённые поручения разбора «Найти поручения»
   // (тихая отметка в списке встреч; встречи без разбора — 0).
-  async findAll(source: 'all' | 'plaud' = 'all') {
+  //
+  // viewer — для сотрудника список сужается до встреч с его задачами
+  // (владелец 09.12.2026, meeting-access.ts); без viewer — все встречи.
+  async findAll(source: 'all' | 'plaud' = 'all', viewer?: Pick<AuthenticatedUser, 'id' | 'role'>) {
+    const sourceWhere = source === 'plaud' ? { plaudRecordingId: { not: null } } : undefined;
+    const restricted = !!viewer && !isManager(viewer.role);
     const meetings = await this.prisma.meeting.findMany({
-      where: source === 'plaud' ? { plaudRecordingId: { not: null } } : undefined,
+      where: restricted ? { ...sourceWhere, ...employeeMeetingWhere(viewer.id) } : sourceWhere,
       select: { ...LIST_SELECT, _count: { select: { proposals: { where: { status: 'PROPOSED' } } } } },
       orderBy: { meetingDate: 'desc' },
     });
-    return meetings.map(({ _count, ...m }) => ({ ...m, pendingProposals: _count?.proposals ?? 0 }));
+    // Поручения разбора — работа руководства, сотруднику счётчик не нужен.
+    return meetings.map(({ _count, ...m }) => ({ ...m, pendingProposals: restricted ? 0 : (_count?.proposals ?? 0) }));
   }
 
-  async findOne(id: string, viewerId: string) {
-    const meeting = await this.prisma.meeting.findUnique({
-      where: { id },
+  // Сотрудник получает встречу, только если у него есть задача из неё,
+  // иначе 404 — как для несуществующей (владелец 09.12.2026).
+  async findOne(id: string, viewer: Pick<AuthenticatedUser, 'id' | 'role'>) {
+    const restricted = !isManager(viewer.role);
+    const meeting = await this.prisma.meeting.findFirst({
+      where: restricted ? { id, ...employeeMeetingWhere(viewer.id) } : { id },
       select: {
         ...LIST_SELECT,
         rawSummary: true,
@@ -74,8 +85,9 @@ export class MeetingsService {
 
     // Раздел 15 ТЗ: аудит обращений к протоколам встреч, отдельно от их
     // содержимого.
-    await this.audit.log(viewerId, 'READ', 'Meeting', id);
-    return meeting;
+    await this.audit.log(viewer.id, 'READ', 'Meeting', id);
+    // Сотруднику — только саммари: без имён говорящих и ссылки на аудио.
+    return restricted ? { ...meeting, speakerNames: null, audioUrl: null } : meeting;
   }
 
   create(dto: CreateMeetingDto, createdById: string) {

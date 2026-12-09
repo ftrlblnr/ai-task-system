@@ -140,7 +140,7 @@ export function TaskWatchers({ task, employees, userId, isManager, isWatching, b
   );
 }
 
-export function TaskSource({ task, isManager }: { task: TaskDetail; isManager: boolean }) {
+export function TaskSource({ task, canOpenMeeting }: { task: TaskDetail; canOpenMeeting: boolean }) {
   if (!task.sourceMeeting && !task.sourceContext) return null;
   return (
     <Card tone="agent" title="Источник">
@@ -148,7 +148,7 @@ export function TaskSource({ task, isManager }: { task: TaskDetail; isManager: b
         <FileAudio size={16} strokeWidth={1.75} className="source-icon" />
         <div>
           {task.sourceMeeting &&
-            (isManager ? (
+            (canOpenMeeting ? (
               <Link href={`/meetings/${task.sourceMeeting.id}`}>
                 {task.sourceMeeting.title} · {new Date(task.sourceMeeting.meetingDate).toLocaleDateString('ru-RU')}
               </Link>

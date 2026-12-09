@@ -7,7 +7,8 @@ import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import { ArrowLeft, FileText, ListTodo, Users } from 'lucide-react';
 import type { MeetingAnalysisState, MeetingDetail, MeetingSpeakerSuggestion } from '@ai-task-system/shared-types';
-import { MANAGER_ROLES } from '@ai-task-system/shared-types';
+import { isManagerRole } from '@ai-task-system/shared-types';
+import { useAuth } from '@/lib/auth-context';
 import { api, ApiError } from '@/lib/api';
 import { Protected } from '@/components/protected';
 import { MeetingProposalsPanel } from '@/components/meetings/meeting-proposals-panel';
@@ -113,6 +114,10 @@ function SpeakerNamesSection({ meeting, onSaved }: { meeting: MeetingDetail; onS
 }
 
 function MeetingDetailView({ id }: { id: string }) {
+  const { user } = useAuth();
+  // Сотруднику — только саммари и задачи встречи (владелец 09.12.2026):
+  // разбор, поручения и имена говорящих остаются у руководства.
+  const manager = isManagerRole(user?.role);
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,7 +125,13 @@ function MeetingDetailView({ id }: { id: string }) {
     api
       .get<MeetingDetail>(`/meetings/${id}`)
       .then(setMeeting)
-      .catch(() => setError('Не удалось загрузить встречу'));
+      .catch((err) =>
+        setError(
+          err instanceof ApiError && err.status === 404
+            ? 'Встреча не найдена или у вас нет к ней доступа: встречи открываются, только если у вас есть задача из неё.'
+            : 'Не удалось загрузить встречу',
+        ),
+      );
   }
 
   useEffect(load, [id]);
@@ -156,10 +167,10 @@ function MeetingDetailView({ id }: { id: string }) {
           {/* Поручения из встречи — разбор по кнопке, задачи только после
               утверждения (AGENT_AND_MEETINGS.md, B.5). Прежнюю модалку
               «Поставить задачи» панель заменила. */}
-          <MeetingProposalsPanel meetingId={meeting.id} onMeetingChanged={load} />
+          {manager && <MeetingProposalsPanel meetingId={meeting.id} onMeetingChanged={load} />}
           <Panel icon={ListTodo} title="Задачи из встречи" aside={meeting.tasks.length > 0 && <StatusTag tone="muted">{meeting.tasks.length}</StatusTag>}>
             {meeting.tasks.length === 0 ? (
-              <p className="panel-hint">Пока ни одной — утвердите поручения выше.</p>
+              <p className="panel-hint">{manager ? 'Пока ни одной — утвердите поручения выше.' : 'Задач пока нет.'}</p>
             ) : (
               <ul className="row-list">
                 {meeting.tasks.map((t) => (
@@ -176,7 +187,7 @@ function MeetingDetailView({ id }: { id: string }) {
               </ul>
             )}
           </Panel>
-          <SpeakerNamesSection meeting={meeting} onSaved={load} />
+          {manager && <SpeakerNamesSection meeting={meeting} onSaved={load} />}
         </div>
       </div>
     </div>
@@ -186,7 +197,7 @@ function MeetingDetailView({ id }: { id: string }) {
 export default function MeetingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <Protected requireRole={MANAGER_ROLES}>
+    <Protected>
       <MeetingDetailView id={id} />
     </Protected>
   );
